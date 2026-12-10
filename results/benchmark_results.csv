@@ -1,0 +1,4 @@
+request,wall_time,total_time,load_time,prompt_tokens,generated_tokens,generation_time,tokens_per_second
+1,10.959,10.946,8.131,41,128,2.393,53.48
+2,2.677,2.666,0.015,41,128,2.612,49.0
+3,2.666,2.659,0.015,41,128,2.612,49.0

@@ -1,0 +1,2 @@
+timestamp,total_latency,ttft_ms,average_inter_chunk_latency_ms,generated_tokens,received_chunks,generation_throughput,model_loading_time,prompt_processing_time,prompt_tokens
+2026-12-09T07:46:46.349348,7.981059576995904,5860.288576994208,16.667825834666136,128,128,60.37567822404943,5.6715736,0.17408,37
