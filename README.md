@@ -18,25 +18,37 @@ The project investigates how inference performance changes under different workl
 ## Current Architecture
 
 ```text
-              Windows Host
-                   |
-          Ollama Inference Server
-                   |
-              llama.cpp
-                   |
-          NVIDIA RTX 5060 GPU
-                   |
-             LLM Inference
-                   |
-             HTTP API
-                   |
-          Ubuntu 26.04 (WSL2)
-                   |
-          Python Benchmark Scripts
-                   |
-       Performance Metrics Collection
-                   |
-               CSV Results
+                               Windows Host
+                      |
+              Ollama Inference Server
+                      |
+                   llama.cpp
+                      |
+              NVIDIA RTX 5060 GPU
+                      |
+                 LLM Inference
+                      |
+                   HTTP API
+                      |
+              Ubuntu 26.04 (WSL2)
+                      |
+          +-----------+-----------+
+          |                       |
+    Benchmark Scripts       Monitoring Layer
+          |                       |
+    Performance Metrics    +------+------+
+          |                |             |
+      CSV Results      GPU Exporter  Inference Exporter
+                           |             |
+                       NVIDIA-SMI    Ollama API
+                           |             |
+                           +------+------+
+                                  |
+                              Prometheus
+                                  |
+                               Grafana
+                                  |
+                         Monitoring Dashboard
 ```
 
 ## Hardware and Environment
@@ -76,10 +88,13 @@ The primary model used in the experiments is Qwen2.5 7B.
 LLM-Inference-Platform/
 │
 ├── benchmarks/
-│
 ├── experiments/
 │
 ├── monitoring/
+│   ├── gpu_exporter.py
+│   ├── inference_metrics.py
+│   └── prometheus/
+│       └── prometheus.yml
 │
 ├── docs/
 │   └── project_overview.md
@@ -240,13 +255,72 @@ Note: Response chunks are not guaranteed to correspond one-to-one with generated
 
 ## GPU Monitoring and Telemetry
 
-GPU telemetry is collected using NVIDIA-SMI on the Windows host.
+Implemented a real-time GPU and LLM inference monitoring pipeline using Prometheus and Grafana.
 
-Metrics include:
+### Monitoring Architecture
+
+The monitoring system consists of three main components:
+
+- **GPU Exporter:** Collects GPU telemetry using NVIDIA-SMI.
+- **Inference Exporter:** Sends inference requests to the Ollama API and collects LLM performance metrics.
+- **Prometheus:** Scrapes and stores metrics exposed by both exporters.
+
+Grafana is used to visualize the collected metrics through a unified monitoring dashboard.
+
+### GPU Metrics
+
+The GPU exporter runs on port `8001` and collects:
+
+| Metric | Description |
+|---|---|
+| `gpu_utilization_percent` | GPU utilization percentage |
+| `gpu_memory_used_mb` | GPU memory consumption |
+| `gpu_memory_total_mb` | Total GPU memory |
+| `gpu_temperature_celsius` | GPU temperature |
+| `gpu_power_watts` | GPU power consumption |
+
+### LLM Inference Metrics
+
+The inference exporter runs on port `8002` and continuously sends requests to the local Ollama inference server.
+
+It collects:
+
+| Metric | Description |
+|---|---|
+| `llm_requests_total` | Total successful inference requests |
+| `llm_request_latency_seconds` | Total request latency distribution |
+| `llm_ttft_seconds` | Time to first non-empty streaming response chunk |
+| `llm_generated_tokens_total` | Total generated tokens |
+| `llm_generation_throughput_tokens_per_second` | Model generation throughput |
+
+The inference exporter uses Ollama's response metadata to calculate generation throughput.
+
+The exporter currently generates synthetic monitoring traffic using a fixed prompt at five-second intervals. It does not yet capture metrics from arbitrary application or user-generated inference requests.
+
+### Prometheus Configuration
+
+Prometheus runs on port `9090` and scrapes both exporters at two-second intervals.
+
+| Exporter | Target |
+|---|---|
+| GPU Exporter | localhost:8001 |
+| Inference Exporter | localhost:8002 |
+
+### Grafana Dashboard
+
+Grafana runs on port `3000` and provides a unified dashboard containing:
+
 - GPU utilization
-- GPU memory consumption
+- GPU memory usage
+- GPU power consumption
 - GPU temperature
-- GPU power draw
+- Total GPU memory
+- Total LLM inference requests
+- LLM generation throughput
+- Average time to first token
+- Average request latency
+
+This provides visibility into GPU resource utilization and local LLM inference performance.
 
 ### Extended GPU Telemetry
 
@@ -274,8 +348,6 @@ Selected observations:
 | 95% | 57.50 W |
 
 These are peak observations across multiple sessions, not measurements from a single controlled benchmark.
-
-The data provides a basis for investigating GPU utilization and power consumption during inference workloads.
 
 ## Performance Metrics
 
@@ -377,15 +449,15 @@ Results are stored in the `results/` directory.
 
 ## Future Work
 
-- Implement automated GPU telemetry collection.
 - Correlate GPU metrics with individual inference requests.
 - Investigate continuous batching and request scheduling.
 - Analyze KV cache memory consumption under different workloads.
 - Experiment with quantization and KV cache precision.
 - Compare Ollama/llama.cpp with vLLM.
 - Investigate PyTorch Profiler and CUDA performance analysis.
-- Introduce Prometheus and Grafana for monitoring.
 - Develop reproducible benchmarking and experiment automation.
+- Evaluate inference performance under larger concurrent workloads.
+- Explore automated performance analysis and bottleneck identification.
 
 ## Author
 
